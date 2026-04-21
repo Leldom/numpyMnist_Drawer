@@ -1,0 +1,224 @@
+<!-- uvicorn server:app --host 0.0.0.0 --port 8000 -->
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>MNIST Ziffernerkennung</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #1a1a2e;
+      color: #eee;
+      font-family: system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 20px;
+    }
+    h1 { font-size: 1.5rem; letter-spacing: 0.05em; color: #a0c4ff; }
+    #canvas {
+      cursor: crosshair;
+      border: 2px solid #444;
+      border-radius: 4px;
+      touch-action: none;
+    }
+    .buttons {
+      display: flex;
+      gap: 12px;
+    }
+    button {
+      padding: 10px 28px;
+      border: none;
+      border-radius: 6px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.85; }
+    #btn-predict { background: #4f8ef7; color: #fff; }
+    #btn-clear   { background: #555; color: #eee; }
+    #result {
+      font-size: 5rem;
+      font-weight: bold;
+      color: #a0c4ff;
+      min-height: 6rem;
+      line-height: 1;
+    }
+    #bars {
+      display: flex;
+      gap: 6px;
+      align-items: flex-end;
+      height: 80px;
+    }
+    .bar-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .bar {
+      width: 28px;
+      background: #4f8ef7;
+      border-radius: 3px 3px 0 0;
+      transition: height 0.2s;
+    }
+    .bar-label { font-size: 0.75rem; color: #aaa; }
+    .preview-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.8rem;
+      color: #888;
+    }
+    #preview {
+      image-rendering: pixelated;
+      border: 1px solid #444;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Ziffernerkennung</h1>
+  <canvas id="canvas" width="280" height="280"></canvas>
+  <div class="buttons">
+    <button id="btn-predict">Erkennen</button>
+    <button id="btn-clear">Löschen</button>
+  </div>
+  <div id="result">?</div>
+  <div id="bars"></div>
+  <div class="preview-row">
+    <span>Modell sieht:</span>
+    <canvas id="preview" width="28" height="28" style="width:84px;height:84px;"></canvas>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    let drawing = false;
+    let lastX = 0, lastY = 0;
+
+    function initCanvas() {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, 280, 280);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 20;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+    }
+    initCanvas();
+
+    function getPos(e) {
+      const r = canvas.getBoundingClientRect();
+      const src = e.touches ? e.touches[0] : e;
+      return [src.clientX - r.left, src.clientY - r.top];
+    }
+
+    canvas.addEventListener('mousedown',  e => { drawing = true;  [lastX, lastY] = getPos(e); });
+    canvas.addEventListener('touchstart', e => { e.preventDefault(); drawing = true; [lastX, lastY] = getPos(e); });
+    canvas.addEventListener('mouseup',    () => { drawing = false; ctx.beginPath(); });
+    canvas.addEventListener('touchend',   () => { drawing = false; ctx.beginPath(); });
+    canvas.addEventListener('mouseleave', () => { drawing = false; ctx.beginPath(); });
+
+    function draw(e) {
+      if (!drawing) return;
+      const [x, y] = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      [lastX, lastY] = [x, y];
+    }
+    canvas.addEventListener('mousemove',  draw);
+    canvas.addEventListener('touchmove',  e => { e.preventDefault(); draw(e); });
+
+    // Zentriert die gezeichnete Ziffer wie MNIST: Bounding Box → zentriert in 28x28
+    function getPixels() {
+      const raw = ctx.getImageData(0, 0, 280, 280).data;
+
+      // Bounding Box der gezeichneten Pixel finden
+      let minX = 280, maxX = 0, minY = 280, maxY = 0;
+      for (let y = 0; y < 280; y++) {
+        for (let x = 0; x < 280; x++) {
+          if (raw[(y * 280 + x) * 4] > 10) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+
+      const small = document.createElement('canvas');
+      small.width = small.height = 28;
+      const sCtx = small.getContext('2d');
+      sCtx.fillStyle = '#000';
+      sCtx.fillRect(0, 0, 28, 28);
+
+      if (minX <= maxX) {
+        // Ziffer quadratisch zuschneiden und mit 15% Rand in 28x28 zentrieren
+        const w = maxX - minX;
+        const h = maxY - minY;
+        const size = Math.max(w, h);
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        const pad = size * 0.15;
+        const src = size + 2 * pad;
+        const sx = cx - src / 2;
+        const sy = cy - src / 2;
+        sCtx.drawImage(canvas, sx, sy, src, src, 2, 2, 24, 24);
+      }
+
+      // Vorschau aktualisieren
+      const preview = document.getElementById('preview');
+      const pCtx = preview.getContext('2d');
+      pCtx.drawImage(small, 0, 0);
+
+      const data = sCtx.getImageData(0, 0, 28, 28).data;
+      const pixels = [];
+      for (let i = 0; i < 784; i++) pixels.push(data[i * 4] / 255);
+      return pixels;
+    }
+
+    function renderBars(probs) {
+      const container = document.getElementById('bars');
+      container.innerHTML = '';
+      probs.forEach((p, i) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'bar-wrap';
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        bar.style.height = Math.round(p * 70) + 'px';
+        const label = document.createElement('div');
+        label.className = 'bar-label';
+        label.textContent = i;
+        wrap.appendChild(bar);
+        wrap.appendChild(label);
+        container.appendChild(wrap);
+      });
+    }
+
+    document.getElementById('btn-predict').addEventListener('click', async () => {
+      const pixels = getPixels();
+      const res = await fetch('/api/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pixels }),
+      });
+      const { digit, probabilities } = await res.json();
+      document.getElementById('result').textContent = digit;
+      renderBars(probabilities);
+    });
+
+    document.getElementById('btn-clear').addEventListener('click', () => {
+      initCanvas();
+      document.getElementById('result').textContent = '?';
+      document.getElementById('bars').innerHTML = '';
+      const pCtx = document.getElementById('preview').getContext('2d');
+      pCtx.fillStyle = '#000';
+      pCtx.fillRect(0, 0, 28, 28);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+/.venv
+/__pycache__
+/model.npz
+/test.csv
+/train.csv
