@@ -32,7 +32,7 @@ Input (784)  →  Hidden Layer ReLU (128)  →  Output Softmax (10)
 pip install numpy pandas fastapi uvicorn pydantic
 ```
 
-You also need `train.csv` — the MNIST dataset in CSV format (1 label column + 784 pixel columns). It can be downloaded without an account from various mirrors, e.g. via the [Kaggle digit-recognizer dataset](https://www.kaggle.com/competitions/digit-recognizer/data) or other public MNIST CSV mirrors.
+You also need `train.csv` — the MNIST dataset in CSV format (1 label column + 784 pixel columns). It can be downloaded from various mirrors, e.g. via the [Kaggle digit-recognizer dataset](https://www.kaggle.com/competitions/digit-recognizer/data) or other public MNIST CSV mirrors.
 
 ## Usage
 
